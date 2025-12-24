@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>初中数学 · 一元二次方程测试</title>
+    
+    <!-- 1. 引入 Tailwind CSS (样式库) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. 引入 React 和 Babel (核心框架) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        .cursor-wait { cursor: wait; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div id="root"></div>
+
+    <!-- 3. 核心应用逻辑 -->
+    <script type="text/babel" data-type="module">
+        // --- ⬇️⬇️⬇️ 请在这里填入您的 FIREBASE 配置 ⬇️⬇️⬇️ ---
+        // 1. 去 console.firebase.google.com 创建项目
+        // 2. 进入项目设置 -> 常规 -> 下方的 "您的应用" -> SDK 设置和配置 -> 选择 "Config"
+        // 3. 复制内容替换下面的对象
+        const firebaseConfig = {
+  apiKey: "AIzaSyAQLNzHi31B_-VMh4dUR-4n3TAFo59I5M4",
+  authDomain: "math-test-system.firebaseapp.com",
+  projectId: "math-test-system",
+  storageBucket: "math-test-system.firebasestorage.app",
+  messagingSenderId: "241522089188",
+  appId: "1:241522089188:web:72fd9aa7ffb509050ea0f1",
+  measurementId: "G-WG98060QJC"
+};
+        // --- ⬆️⬆️⬆️ 配置区域结束 ⬆️⬆️⬆️ ---
+
+        const appId = "math-test-v1"; // 数据存储的唯一标识，您可以随意修改
+
+        // --- 引入依赖 ---
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            onAuthStateChanged,
+            signOut
+        } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+        import { 
+            getFirestore, 
+            collection, 
+            doc, 
+            setDoc, 
+            getDoc, 
+            onSnapshot, 
+            serverTimestamp 
+        } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+        
+        // 从 CDN 引入图标库
+        import { 
+            BookOpen, User, CheckCircle2, XCircle, LogOut, Trophy, 
+            Calculator, LayoutDashboard, Save, Users, GraduationCap, 
+            Loader2, Wifi, WifiOff, AlertCircle, ArrowRight, 
+            ChevronDown, ChevronUp, Eye
+        } from 'https://esm.sh/lucide-react@0.294.0?deps=react@18.2.0';
+
+        // 初始化 Firebase
+        // 简单的防错检查
+        let app, auth, db;
+        try {
+            if (firebaseConfig.apiKey.includes("AIzaSy")) {
+                console.warn("⚠️ 检测到您尚未替换 Firebase 配置，系统无法连接数据库。");
+            }
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } catch (e) {
+            console.error("Firebase 初始化失败:", e);
+        }
+
+        const TEACHER_SECRET_CODE = "TEACHER666";
+
+        // --- 辅助函数 ---
+        const generateId = (name) => {
+            return btoa(encodeURIComponent(name.trim()))
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=+$/, '');
+        };
+
+        const normalizeAnswer = (inputStr) => {
+            if (!inputStr) return [];
+            const cleanStr = inputStr.replace(/，/g, ',').replace(/x/g, '').replace(/=/g, '').replace(/\s+/g, '');
+            const parts = cleanStr.split(',').filter(p => p !== '');
+            return parts.sort((a, b) => parseFloat(a) - parseFloat(b));
+        };
+
+        const checkAnswer = (userAnswer, correctAnswer) => {
+            try {
+                const normalizedUser = normalizeAnswer(userAnswer);
+                const normalizedCorrect = correctAnswer.sort((a, b) => parseFloat(a) - parseFloat(b));
+                if (normalizedUser.length !== normalizedCorrect.length) return false;
+                for (let i = 0; i < normalizedUser.length; i++) {
+                    if (Math.abs(parseFloat(normalizedUser[i]) - parseFloat(normalizedCorrect[i])) > 0.01) return false;
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+
+        // --- 题目数据 ---
+        const QUESTIONS = [
+            { id: 1, text: "x² - 2x - 3 = 0", answer: ["3", "-1"] },
+            { id: 2, text: "x² - 4 = 0", answer: ["2", "-2"] },
+            { id: 3, text: "x(x - 1) = 0", answer: ["0", "1"] },
+            { id: 4, text: "x² - 6x + 9 = 0", answer: ["3"] },
+            { id: 5, text: "2x² - 8 = 0", answer: ["2", "-2"] },
+            { id: 6, text: "x² + 3x + 2 = 0", answer: ["-1", "-2"] },
+            { id: 7, text: "x² - 5x = 0", answer: ["0", "5"] },
+            { id: 8, text: "(x - 1)(x + 2) = 0", answer: ["1", "-2"] },
+            { id: 9, text: "x² = 4x", answer: ["0", "4"] },
+            { id: 10, text: "x² + x - 2 = 0", answer: ["1", "-2"] }
+        ];
+
+        // --- AuthScreen Component ---
+        const AuthScreen = ({ onLogin, isDbReady }) => {
+            const [isRegister, setIsRegister] = React.useState(false);
+            const [password, setPassword] = React.useState('');
+            const [name, setName] = React.useState(''); 
+            const [isTeacher, setIsTeacher] = React.useState(false);
+            const [secretCode, setSecretCode] = React.useState('');
+            const [error, setError] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                if (!isDbReady) {
+                    try { await signInAnonymously(auth); } catch (e) { console.warn("Retry auth", e); }
+                }
+                setLoading(true);
+
+                try {
+                    if (!name) throw new Error("请输入您的真实姓名");
+                    const userId = generateId(name);
+                    const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', userId);
+                    
+                    const readPromise = getDoc(userRef);
+                    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("网络请求超时")), 8000));
+                    const userSnap = await Promise.race([readPromise, timeoutPromise]);
+
+                    if (isRegister) {
+                        if (userSnap.exists()) throw new Error("该姓名已被注册。请直接登录，或使用其他名称（如：李刚2）");
+                        if (isTeacher && secretCode !== TEACHER_SECRET_CODE) throw new Error("教师口令错误");
+
+                        const newUser = {
+                            id: userId,
+                            name: name.trim(), 
+                            password: password, 
+                            role: isTeacher ? 'teacher' : 'student',
+                            createdAt: serverTimestamp()
+                        };
+                        await setDoc(userRef, newUser);
+                        onLogin(newUser);
+                    } else {
+                        if (!userSnap.exists()) throw new Error("该姓名尚未注册，请先点击下方“去注册”");
+                        const userData = userSnap.data();
+                        if (userData.password !== password) throw new Error("密码错误");
+                        onLogin({ ...userData, id: userId });
+                    }
+                } catch (err) {
+                    console.error(err);
+                    setError(err.message === "网络请求超时" ? "连接超时，请检查您的网络" : err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
+                    <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 border border-slate-100">
+                        <div className="text-center mb-8">
+                            <div className="bg-indigo-600 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-200">
+                                <Calculator className="text-white w-8 h-8" />
+                            </div>
+                            <h2 className="text-2xl font-bold text-slate-800">一元二次方程测试系统</h2>
+                            <p className="text-slate-500 mt-2">{isRegister ? "注册新账号" : "凭姓名登录"}</p>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">{isRegister ? "真实姓名 (作为账号)" : "您的姓名"}</label>
+                                <input type="text" required className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                                    value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：张三" />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">密码</label>
+                                <input type="password" required className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                                    value={password} onChange={(e) => setPassword(e.target.value)} />
+                            </div>
+                            {isRegister && (
+                                <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                    <div className="flex items-center">
+                                        <input id="teacher-check" type="checkbox" className="h-4 w-4 text-indigo-600 rounded"
+                                            checked={isTeacher} onChange={(e) => setIsTeacher(e.target.checked)} />
+                                        <label htmlFor="teacher-check" className="ml-2 block text-sm font-medium text-slate-900">我是老师</label>
+                                    </div>
+                                    {isTeacher && (
+                                        <input type="password" className="mt-3 w-full px-3 py-2 border rounded-md text-sm"
+                                            placeholder="请输入教师口令" value={secretCode} onChange={(e) => setSecretCode(e.target.value)} />
+                                    )}
+                                </div>
+                            )}
+                            {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm flex items-center"><XCircle className="w-4 h-4 mr-2" />{error}</div>}
+                            <button type="submit" disabled={loading} className="w-full flex justify-center py-3 px-4 rounded-lg shadow-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+                                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (isRegister ? "注册并登录" : "立即登录")}
+                            </button>
+                        </form>
+                        <div className="mt-6 text-center">
+                            <button onClick={() => { setIsRegister(!isRegister); setError(''); }} className="text-sm text-indigo-600 hover:text-indigo-500 font-medium">
+                                {isRegister ? "已有账号？去登录" : "没有账号？去注册"}
+                            </button>
+                        </div>
+                        <div className="mt-4 flex justify-center">
+                            {isDbReady ? 
+                                <span className="text-xs text-green-600 flex items-center gap-1"><Wifi className="w-3 h-3"/> 服务器已连接</span> : 
+                                <span className="text-xs text-amber-500 flex items-center gap-1"><WifiOff className="w-3 h-3"/> 正在初始化...</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- StudentDashboard Component ---
+        const StudentDashboard = ({ user }) => {
+            const [answers, setAnswers] = React.useState({});
+            const [submitted, setSubmitted] = React.useState(false);
+            const [score, setScore] = React.useState(0);
+            const [historyLoaded, setHistoryLoaded] = React.useState(false);
+            const [submitStatus, setSubmitStatus] = React.useState('idle'); 
+            const [statusMsg, setStatusMsg] = React.useState('');
+
+            React.useEffect(() => {
+                const unsub = onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'results', user.id), (doc) => {
+                    if (doc.exists()) {
+                        const data = doc.data();
+                        setAnswers(data.studentAnswers || {});
+                        setScore(data.score || 0);
+                        setSubmitted(true);
+                    }
+                    setHistoryLoaded(true);
+                }, (error) => { console.error("Student fetch error:", error); setHistoryLoaded(true); });
+                return () => unsub();
+            }, [user]);
+
+            const handleFinalSubmit = async () => {
+                setSubmitStatus('processing');
+                setStatusMsg('正在初始化连接...');
+                try {
+                    if (!auth.currentUser) {
+                        setStatusMsg('正在尝试重连服务器...');
+                        try { await signInAnonymously(auth); } catch(e) {}
+                    }
+                    setStatusMsg('正在计算分数...');
+                    let correctCount = 0;
+                    QUESTIONS.forEach(q => {
+                        if (checkAnswer(answers[q.id] || "", q.answer)) correctCount++;
+                    });
+                    const finalScore = Math.round((correctCount / QUESTIONS.length) * 100);
+                    const resultData = {
+                        uid: user.id, name: user.name, score: finalScore,
+                        studentAnswers: answers, timestamp: serverTimestamp(),
+                        totalQuestions: QUESTIONS.length, correctCount: correctCount
+                    };
+                    setStatusMsg('正在上传答卷...');
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'results', user.id);
+                    await Promise.race([setDoc(docRef, resultData), new Promise((_, r) => setTimeout(() => r(new Error("写入超时")), 10000))]);
+                    setStatusMsg('提交成功！');
+                    setScore(finalScore);
+                    setSubmitted(true);
+                    setSubmitStatus('success');
+                } catch (e) {
+                    console.error(e);
+                    setSubmitStatus('error');
+                    setStatusMsg(e.message.includes("超时") ? "网络响应较慢，请刷新查看是否提交成功" : "提交失败: " + e.message);
+                }
+            };
+
+            if (!historyLoaded) return <div className="p-12 text-center text-slate-500 flex justify-center"><Loader2 className="animate-spin w-8 h-8 text-indigo-600"/></div>;
+
+            return (
+                <div className="max-w-4xl mx-auto p-4 md:p-8 pb-20">
+                    <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
+                        <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-8 text-white flex flex-col md:flex-row justify-between items-center gap-4">
+                            <div>
+                                <div className="flex items-center gap-2 mb-2 opacity-90"><GraduationCap className="w-5 h-5"/><span className="text-sm font-medium tracking-wide">学生端</span></div>
+                                <h1 className="text-3xl font-bold">初中数学测试</h1>
+                                <p className="opacity-80 mt-1">考生：{user.name}</p>
+                            </div>
+                            {submitted && <div className="text-center bg-white/20 p-4 rounded-xl backdrop-blur-md border border-white/30 shadow-inner"><p className="text-xs uppercase tracking-wider font-semibold opacity-80">最终得分</p><p className="text-4xl font-bold mt-1">{score}</p></div>}
+                        </div>
+                        <div className="p-8">
+                            {submitted ? (
+                                <div className="space-y-8 animate-in fade-in duration-500">
+                                    <div className={`p-6 rounded-xl flex items-center gap-4 border-l-4 ${score >= 60 ? 'bg-green-50 border-green-500 text-green-900' : 'bg-red-50 border-red-500 text-red-900'}`}>
+                                        {score >= 60 ? <CheckCircle2 className="w-8 h-8 text-green-600" /> : <XCircle className="w-8 h-8 text-red-600" />}
+                                        <div><h3 className="font-bold text-lg">{score >= 60 ? "恭喜，考试通过！" : "成绩未达标，请加强练习"}</h3><p className="opacity-90">你答对了 {Math.round(score / 100 * QUESTIONS.length)} 道题。</p></div>
+                                    </div>
+                                    <div className="grid gap-4">
+                                        {QUESTIONS.map((q, idx) => {
+                                            const isCorrect = checkAnswer(answers[q.id] || "", q.answer);
+                                            return (
+                                                <div key={q.id} className={`border rounded-xl p-5 ${isCorrect ? 'border-green-200 bg-green-50/50' : 'border-red-200 bg-red-50/50'}`}>
+                                                    <div className="flex justify-between items-start gap-4">
+                                                        <div className="font-medium text-slate-800 text-lg"><span className="text-slate-400 mr-2">{idx + 1}.</span> {q.text}</div>
+                                                        {isCorrect ? <span className="text-green-600 text-sm font-bold bg-green-100 px-2 py-1 rounded">正确</span> : <span className="text-red-600 text-sm font-bold bg-red-100 px-2 py-1 rounded">错误</span>}
+                                                    </div>
+                                                    <div className="mt-3 text-sm grid grid-cols-1 md:grid-cols-2 gap-2 bg-white/60 p-3 rounded-lg">
+                                                        <p className="text-slate-600">你的答案: <span className={`font-mono font-bold ${isCorrect ? 'text-green-600' : 'text-red-600'}`}>{answers[q.id] || "(未作答)"}</span></p>
+                                                        {!isCorrect && <p className="text-slate-600">正确答案: <span className="font-mono font-bold text-green-600">{q.answer.join(", ")}</span></p>}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div>
+                                    <div className="bg-amber-50 border border-amber-200 p-5 rounded-xl mb-8 text-amber-900 shadow-sm"><p className="font-bold mb-2 flex items-center gap-2"><Trophy className="w-5 h-5 text-amber-600"/> 答题须知：</p><ul className="list-disc list-inside space-y-1 text-sm opacity-90 ml-1"><li>共 {QUESTIONS.length} 道题。</li><li>两个根请用逗号分隔（例如：2, -3）。</li><li>提交后不可修改。</li></ul></div>
+                                    <div className="space-y-6">
+                                        {QUESTIONS.map((q, idx) => (
+                                            <div key={q.id} className="p-6 border border-slate-200 rounded-xl bg-white hover:shadow-md transition-all">
+                                                <label className="block text-lg font-medium text-slate-800 mb-4"><span className="inline-block w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 text-center leading-8 font-bold mr-3 text-sm">{idx + 1}</span>{q.text}</label>
+                                                <div className="ml-11"><input type="text" className="w-full md:w-2/3 px-4 py-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-lg bg-slate-50 focus:bg-white" placeholder="输入x的值，如: 3, -1" value={answers[q.id] || ''} onChange={(e) => {if(!submitted) setAnswers(p=>({...p, [q.id]: e.target.value}))}} /></div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="mt-10 flex flex-col items-end gap-3 sticky bottom-6 z-10">
+                                        {submitStatus === 'idle' && <button onClick={() => setSubmitStatus('confirming')} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-10 rounded-full shadow-xl flex items-center gap-3 active:scale-95 transition-transform"><Save className="w-6 h-6" /> 提交答卷</button>}
+                                        {submitStatus === 'confirming' && <div className="bg-white p-4 rounded-xl shadow-2xl border-2 border-indigo-100 animate-in slide-in-from-bottom-5"><p className="mb-3 font-bold text-slate-800">确认要提交吗？提交后不可修改。</p><div className="flex gap-3 justify-end"><button onClick={() => setSubmitStatus('idle')} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg text-sm font-medium">我再检查一下</button><button onClick={handleFinalSubmit} className="px-6 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-bold flex items-center gap-2">确认提交 <ArrowRight className="w-4 h-4" /></button></div></div>}
+                                        {submitStatus === 'processing' && <div className="bg-indigo-600 text-white px-8 py-3 rounded-full shadow-xl flex items-center gap-3"><Loader2 className="w-5 h-5 animate-spin" /> <span>{statusMsg || '处理中...'}</span></div>}
+                                        {submitStatus === 'error' && <div className="bg-red-50 border border-red-200 p-4 rounded-xl shadow-lg max-w-md"><p className="text-red-700 font-bold flex items-center gap-2 mb-2"><AlertCircle className="w-5 h-5" /> 提交遇到问题</p><p className="text-sm text-red-600 mb-3">{statusMsg}</p><button onClick={handleFinalSubmit} className="text-sm bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 w-full">重试提交</button></div>}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- TeacherDashboard Component ---
+        const TeacherDashboard = ({ user }) => {
+            const [students, setStudents] = React.useState([]);
+            const [expandedStudentId, setExpandedStudentId] = React.useState(null);
+
+            React.useEffect(() => {
+                const unsub = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'results'), (snapshot) => {
+                    const results = [];
+                    snapshot.forEach(doc => results.push({ id: doc.id, ...doc.data() }));
+                    results.sort((a, b) => b.score - a.score);
+                    setStudents(results);
+                }, (error) => console.error("Teacher fetch error:", error));
+                return () => unsub();
+            }, []);
+
+            const stats = React.useMemo(() => {
+                if (students.length === 0) return { avg: 0, pass: 0, fail: 0, max: 0 };
+                const total = students.reduce((acc, curr) => acc + curr.score, 0);
+                const pass = students.filter(s => s.score >= 60).length;
+                return { avg: Math.round(total / students.length), pass: pass, fail: students.length - pass, max: Math.max(...students.map(s => s.score)) };
+            }, [students]);
+
+            return (
+                <div className="max-w-7xl mx-auto p-4 md:p-8">
+                    <div className="mb-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                        <div><h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3"><LayoutDashboard className="text-indigo-600" /> 教师管理后台</h1></div>
+                        <div className="flex gap-4"><div className="bg-indigo-50 p-4 rounded-xl text-center min-w-[120px]"><p className="text-xs text-indigo-600 font-bold mb-1">已提交</p><p className="text-2xl font-bold text-indigo-700">{students.length}</p></div><div className="bg-emerald-50 p-4 rounded-xl text-center min-w-[120px]"><p className="text-xs text-emerald-600 font-bold mb-1">平均分</p><p className="text-2xl font-bold text-emerald-700">{stats.avg}</p></div></div>
+                    </div>
+                    <div className="bg-white rounded-2xl shadow-lg overflow-hidden border border-slate-200">
+                        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50"><h2 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Trophy className="text-amber-500 w-6 h-6" /> 成绩排行榜</h2></div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead><tr className="bg-slate-50 text-slate-500 text-xs font-bold uppercase"><th className="p-5 w-20 text-center">排名</th><th className="p-5">姓名</th><th className="p-5">分数</th><th className="p-5 hidden md:table-cell">正确率</th><th className="p-5">状态</th><th className="p-5">详情</th></tr></thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {students.map((student, index) => (
+                                        <React.Fragment key={student.id}>
+                                            <tr className={`hover:bg-indigo-50/50 transition-colors cursor-pointer ${expandedStudentId === student.id ? 'bg-indigo-50' : ''}`} onClick={() => setExpandedStudentId(expandedStudentId === student.id ? null : student.id)}>
+                                                <td className="p-5 text-center font-bold text-slate-500">{index + 1}</td>
+                                                <td className="p-5 font-bold text-slate-700">{student.name}</td>
+                                                <td className="p-5 font-bold text-indigo-600">{student.score}</td>
+                                                <td className="p-5 text-slate-500 hidden md:table-cell">{student.correctCount} / {student.totalQuestions}</td>
+                                                <td className="p-5">{student.score >= 60 ? <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">合格</span> : <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full">不合格</span>}</td>
+                                                <td className="p-5 text-slate-400">{expandedStudentId === student.id ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}</td>
+                                            </tr>
+                                            {expandedStudentId === student.id && (
+                                                <tr className="bg-slate-50 animate-in fade-in duration-200"><td colSpan="6" className="p-6 border-b border-indigo-100 shadow-inner">
+                                                    <div className="flex items-center gap-2 mb-4 text-slate-700 font-bold"><AlertCircle className="w-5 h-5 text-indigo-600" /><span>错题诊断分析</span></div>
+                                                    <div className="grid gap-3">
+                                                        {QUESTIONS.map((q, i) => {
+                                                            const isCorrect = checkAnswer(student.studentAnswers?.[q.id] || "", q.answer);
+                                                            if (isCorrect) return null;
+                                                            return <div key={q.id} className="bg-white p-4 rounded-lg border border-red-100 flex flex-col md:flex-row md:items-center justify-between gap-4"><div className="flex-1"><div className="flex items-start gap-2"><span className="bg-red-100 text-red-600 text-xs font-bold px-2 py-1 rounded">第 {i+1} 题</span><p className="text-slate-800 font-medium">{q.text}</p></div></div><div className="flex flex-col md:flex-row gap-4 text-sm min-w-[300px]"><div className="flex-1 bg-red-50 p-2 rounded border border-red-100"><p className="text-red-800 text-xs mb-1 font-bold">学生答案</p><p className="font-mono text-red-600">{student.studentAnswers?.[q.id] || "未作答"}</p></div><div className="flex-1 bg-green-50 p-2 rounded border border-green-100"><p className="text-green-800 text-xs mb-1 font-bold">正确答案</p><p className="font-mono text-green-600">{q.answer.join(", ")}</p></div></div></div>;
+                                                        })}
+                                                        {student.correctCount === QUESTIONS.length && <div className="text-center p-8 bg-white rounded-lg border border-green-200"><CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-2" /><p className="text-green-800 font-bold">太棒了！该生全部回答正确。</p></div>}
+                                                    </div>
+                                                </td></tr>
+                                            )}
+                                        </React.Fragment>
+                                    ))}
+                                    {students.length === 0 && <tr><td colSpan="6" className="p-10 text-center text-slate-400">暂无数据</td></tr>}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- App Component ---
+        const App = () => {
+            const [currentUser, setCurrentUser] = React.useState(null);
+            const [isDbReady, setIsDbReady] = React.useState(false);
+
+            React.useEffect(() => {
+                const init = async () => {
+                    try { await signInAnonymously(auth); setIsDbReady(true); } catch (e) { console.warn("Anon auth init fail", e); }
+                };
+                init();
+                const unsub = onAuthStateChanged(auth, (user) => { if (user) setIsDbReady(true); });
+                return () => unsub();
+            }, []);
+
+            if (!currentUser) return <AuthScreen onLogin={setCurrentUser} isDbReady={isDbReady} />;
+
+            return (
+                <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
+                    <nav className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-50">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between h-16">
+                                <div className="flex items-center gap-3"><div className="bg-indigo-600 p-1.5 rounded-lg"><BookOpen className="h-5 w-5 text-white" /></div><span className="text-lg font-bold text-slate-800 tracking-tight">初中数学 · 一元二次方程</span></div>
+                                <div className="flex items-center gap-4"><div className="flex items-center gap-2 text-sm text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200"><User className="w-4 h-4 text-slate-500" /><span className="font-medium text-slate-700">{currentUser.name}</span><span className={`text-xs uppercase font-bold tracking-wider ${currentUser.role === 'teacher' ? 'text-indigo-600' : 'text-emerald-600'}`}>{currentUser.role === 'teacher' ? '教师' : '学生'}</span></div><button onClick={() => setCurrentUser(null)} className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-full transition-all" title="退出"><LogOut className="w-5 h-5" /></button></div>
+                            </div>
+                        </div>
+                    </nav>
+                    <main>
+                        {currentUser.role === 'teacher' ? <TeacherDashboard user={currentUser} /> : <StudentDashboard user={currentUser} />}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
